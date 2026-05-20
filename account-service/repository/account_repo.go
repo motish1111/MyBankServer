@@ -35,8 +35,8 @@ func (r *accountRepo) Create(ctx context.Context, req models.CreateAccountReques
 	if req.Floor != nil {
 		floor = *req.Floor
 	}
-	query := `INSERT INTO accounts (id,name,currency,floor) VALUES ($1,$2,$3,$4)`
-	if _, err := r.pool.Exec(ctx, query, id, req.Name, req.Currency, floor); err != nil {
+	query := `INSERT INTO accounts (id,name,currency,floor,balance) VALUES ($1,$2,$3,$4,$5)`
+	if _, err := r.pool.Exec(ctx, query, id, req.Name, req.Currency, floor, req.Balance); err != nil {
 		return nil, err
 	}
 	return r.GetByID(ctx, id)

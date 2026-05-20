@@ -91,40 +91,20 @@ func (r *ledgerRepo) ExecuteTransfer(ctx context.Context, p ExecuteTransferParam
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	_, err := r.pool.Exec(callCtx, `CALL execute_transfer($1,$2,$3,$4,$5,$6)`, p.IdempotencyKey, p.SrcAccountID, p.DstAccountID, p.Amount, p.Currency, p.Note)
+	_, err := r.pool.Exec(callCtx, `CALL public.execute_transfer($1::text,$2::uuid,$3::uuid,$4::bigint,$5::text,$6::text,NULL::uuid,NULL::bigint,NULL::bigint)`, p.IdempotencyKey, p.SrcAccountID, p.DstAccountID, p.Amount, p.Currency, p.Note)
 	if err != nil {
 		return nil, mapPgError(err)
 	}
 
 	var tr models.TransferResponse
-	row := r.pool.QueryRow(ctx, `SELECT id, src_account_id, dst_account_id, amount, currency, completed_at FROM ledger_entries WHERE idempotency_key=$1`, p.IdempotencyKey)
-	var id uuid.UUID
-	var src uuid.UUID
-	var dst uuid.UUID
-	var amount int64
-	var currency string
-	var completedAt time.Time
-	if err := row.Scan(&id, &src, &dst, &amount, &currency, &completedAt); err != nil {
+	row := r.pool.QueryRow(ctx, `SELECT id, src_account_id, dst_account_id, amount, currency, status, completed_at, idempotency_key FROM ledger_entries WHERE idempotency_key=$1`, p.IdempotencyKey)
+	if err := row.Scan(&tr.TransferID, &tr.SrcAccountID, &tr.DstAccountID, &tr.Amount, &tr.Currency, &tr.Status, &tr.CreatedAt, &tr.IdempotencyKey); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 
-	var srcBal, dstBal int64
-	_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, src).Scan(&srcBal)
-	_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, dst).Scan(&dstBal)
-
-	tr.TransferID = id
-	tr.SrcAccountID = src
-	tr.DstAccountID = dst
-	tr.Amount = amount
-	tr.Currency = currency
-	tr.Status = "completed"
-	tr.SrcBalanceAfter = srcBal
-	tr.DstBalanceAfter = dstBal
-	tr.CreatedAt = completedAt
-	tr.IdempotencyKey = p.IdempotencyKey
 	return &tr, nil
 }
 
@@ -132,59 +112,32 @@ func (r *ledgerRepo) ExecuteReversal(ctx context.Context, p ExecuteReversalParam
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	_, err := r.pool.Exec(callCtx, `CALL execute_reversal($1,$2,$3,$4)`, p.IdempotencyKey, p.OriginalEntryID, p.Reason, p.ReversedBy)
+	_, err := r.pool.Exec(callCtx, `CALL public.execute_reversal($1::text,$2::uuid,$3::text,$4::uuid,NULL::uuid,NULL::bigint,NULL::bigint)`, p.IdempotencyKey, p.OriginalEntryID, p.Reason, p.ReversedBy)
 	if err != nil {
 		return nil, mapPgError(err)
 	}
 
 	var rr models.ReverseResponse
-	row := r.pool.QueryRow(ctx, `SELECT id, reverses_entry_id, src_account_id, dst_account_id, amount, currency, completed_at FROM ledger_entries WHERE idempotency_key=$1`, p.IdempotencyKey)
-	var id uuid.UUID
-	var originalID uuid.UUID
-	var src uuid.UUID
-	var dst uuid.UUID
-	var amount int64
-	var currency string
-	var completedAt time.Time
-	if err := row.Scan(&id, &originalID, &src, &dst, &amount, &currency, &completedAt); err != nil {
+	row := r.pool.QueryRow(ctx, `SELECT id, reverses_entry_id, amount, currency, completed_at FROM ledger_entries WHERE idempotency_key=$1`, p.IdempotencyKey)
+	if err := row.Scan(&rr.ReversalID, &rr.OriginalTransfer, &rr.Amount, &rr.Currency, &rr.ReversedAt); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 
-	var srcBal, dstBal int64
-	_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, src).Scan(&srcBal)
-	_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, dst).Scan(&dstBal)
-
-	rr.ReversalID = id
-	rr.OriginalTransfer = originalID
-	rr.Amount = amount
-	rr.Currency = currency
-	rr.SrcBalanceAfter = srcBal
-	rr.DstBalanceAfter = dstBal
-	rr.ReversedAt = completedAt
 	return &rr, nil
 }
 
 func (r *ledgerRepo) GetTransferByID(ctx context.Context, id uuid.UUID) (*models.TransferResponse, error) {
 	var tr models.TransferResponse
-	row := r.pool.QueryRow(ctx, `SELECT id, reverses_entry_id, src_account_id, dst_account_id, amount, currency, completed_at, idempotency_key FROM ledger_entries WHERE id=$1`, id)
-	var reverseID *uuid.UUID
-	if err := row.Scan(&tr.TransferID, &reverseID, &tr.SrcAccountID, &tr.DstAccountID, &tr.Amount, &tr.Currency, &tr.CreatedAt, &tr.IdempotencyKey); err != nil {
+	row := r.pool.QueryRow(ctx, `SELECT id, src_account_id, dst_account_id, amount, currency, status, completed_at, idempotency_key FROM ledger_entries WHERE id=$1 AND reverses_entry_id IS NULL`, id)
+	if err := row.Scan(&tr.TransferID, &tr.SrcAccountID, &tr.DstAccountID, &tr.Amount, &tr.Currency, &tr.Status, &tr.CreatedAt, &tr.IdempotencyKey); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	if reverseID != nil {
-		tr.Status = "reversed"
-	} else {
-		tr.Status = "completed"
-	}
-
-	_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, tr.SrcAccountID).Scan(&tr.SrcBalanceAfter)
-	_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, tr.DstAccountID).Scan(&tr.DstBalanceAfter)
 	return &tr, nil
 }
 
@@ -193,7 +146,7 @@ func (r *ledgerRepo) ListTransfers(ctx context.Context, limit, offset int) ([]mo
 	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM ledger_entries WHERE reverses_entry_id IS NULL`).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := r.pool.Query(ctx, `SELECT id, reverses_entry_id, src_account_id, dst_account_id, amount, currency, completed_at, idempotency_key FROM ledger_entries WHERE reverses_entry_id IS NULL ORDER BY completed_at DESC LIMIT $1 OFFSET $2`, limit, offset)
+	rows, err := r.pool.Query(ctx, `SELECT id, src_account_id, dst_account_id, amount, currency, status, completed_at, idempotency_key FROM ledger_entries WHERE reverses_entry_id IS NULL ORDER BY completed_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -201,13 +154,9 @@ func (r *ledgerRepo) ListTransfers(ctx context.Context, limit, offset int) ([]mo
 	var transfers []models.TransferResponse
 	for rows.Next() {
 		var tr models.TransferResponse
-		var reverseID *uuid.UUID
-		if err := rows.Scan(&tr.TransferID, &reverseID, &tr.SrcAccountID, &tr.DstAccountID, &tr.Amount, &tr.Currency, &tr.CreatedAt, &tr.IdempotencyKey); err != nil {
+		if err := rows.Scan(&tr.TransferID, &tr.SrcAccountID, &tr.DstAccountID, &tr.Amount, &tr.Currency, &tr.Status, &tr.CreatedAt, &tr.IdempotencyKey); err != nil {
 			return nil, 0, err
 		}
-		tr.Status = "completed"
-		_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, tr.SrcAccountID).Scan(&tr.SrcBalanceAfter)
-		_ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, tr.DstAccountID).Scan(&tr.DstBalanceAfter)
 		transfers = append(transfers, tr)
 	}
 	return transfers, total, nil

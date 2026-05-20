@@ -15,16 +15,14 @@ type TransferRequest struct {
 }
 
 type TransferResponse struct {
-	TransferID      uuid.UUID `json:"transfer_id"`
-	SrcAccountID    uuid.UUID `json:"src_account_id"`
-	DstAccountID    uuid.UUID `json:"dst_account_id"`
-	Amount          int64     `json:"amount"`
-	Currency        string    `json:"currency"`
-	Status          string    `json:"status"`
-	SrcBalanceAfter int64     `json:"src_balance_after"`
-	DstBalanceAfter int64     `json:"dst_balance_after"`
-	CreatedAt       time.Time `json:"created_at"`
-	IdempotencyKey  string    `json:"idempotency_key"`
+	TransferID     uuid.UUID `json:"transfer_id"`
+	SrcAccountID   uuid.UUID `json:"src_account_id"`
+	DstAccountID   uuid.UUID `json:"dst_account_id"`
+	Amount         int64     `json:"amount"`
+	Currency       string    `json:"currency"`
+	Status         string    `json:"status"`
+	CreatedAt      time.Time `json:"created_at"`
+	IdempotencyKey string    `json:"idempotency_key"`
 }
 
 type ReverseRequest struct {
@@ -36,8 +34,6 @@ type ReverseResponse struct {
 	OriginalTransfer uuid.UUID `json:"original_transfer"`
 	Amount           int64     `json:"amount"`
 	Currency         string    `json:"currency"`
-	SrcBalanceAfter  int64     `json:"src_balance_after"`
-	DstBalanceAfter  int64     `json:"dst_balance_after"`
 	ReversedAt       time.Time `json:"reversed_at"`
 }
 

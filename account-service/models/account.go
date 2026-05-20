@@ -30,6 +30,7 @@ type CreateAccountRequest struct {
 	Name     string `json:"name"     binding:"required,min=1,max=255"`
 	Currency string `json:"currency" binding:"required,len=3"`
 	Floor    *int64 `json:"floor"`
+	Balance  *int64 `json:"balance"`
 }
 
 type UpdateAccountRequest struct {

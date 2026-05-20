@@ -4,7 +4,7 @@ CREATE OR REPLACE PROCEDURE execute_transfer(
     p_src_account_id    UUID,
     p_dst_account_id    UUID,
     p_amount            BIGINT,
-    p_currency          CHAR(3),
+    p_currency          TEXT,
     p_note              TEXT,
     OUT p_entry_id      UUID,
     OUT p_src_balance   BIGINT,

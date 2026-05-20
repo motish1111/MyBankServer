@@ -150,5 +150,8 @@ func (h *TransferHandler) ListTransfers(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
 		return
 	}
+	if res.Data == nil {
+		res.Data = []models.TransferResponse{}
+	}
 	c.JSON(http.StatusOK, res)
 }
