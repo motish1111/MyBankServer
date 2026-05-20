@@ -3,7 +3,8 @@ CREATE TYPE outbox_event_type AS ENUM (
     'transfer_failed',
     'reversal_completed',
     'account_created',
-    'account_frozen'
+    'account_frozen',
+    'deposit_completed'
 );
 
 CREATE TABLE outbox (

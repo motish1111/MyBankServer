@@ -41,9 +41,18 @@ type ExecuteReversalParams struct {
 	ReversedBy      *uuid.UUID
 }
 
+type ExecuteDepositParams struct {
+	IdempotencyKey string
+	DstAccountID   uuid.UUID
+	Amount         int64
+	Currency       string
+	Note           *string
+}
+
 type LedgerRepository interface {
 	ExecuteTransfer(ctx context.Context, params ExecuteTransferParams) (*models.TransferResponse, error)
 	ExecuteReversal(ctx context.Context, params ExecuteReversalParams) (*models.ReverseResponse, error)
+	ExecuteDeposit(ctx context.Context, params ExecuteDepositParams) (*models.DepositResponse, error)
 	GetTransferByID(ctx context.Context, id uuid.UUID) (*models.TransferResponse, error)
 	ListTransfers(ctx context.Context, limit, offset int) ([]models.TransferResponse, int64, error)
 }
@@ -127,6 +136,30 @@ func (r *ledgerRepo) ExecuteReversal(ctx context.Context, p ExecuteReversalParam
 	}
 
 	return &rr, nil
+}
+
+func (r *ledgerRepo) ExecuteDeposit(ctx context.Context, p ExecuteDepositParams) (*models.DepositResponse, error) {
+	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	_, err := r.pool.Exec(callCtx, `CALL public.execute_deposit($1::text,$2::uuid,$3::bigint,$4::text,$5::text,NULL::uuid,NULL::bigint)`, p.IdempotencyKey, p.DstAccountID, p.Amount, p.Currency, p.Note)
+	if err != nil {
+		return nil, mapPgError(err)
+	}
+
+	var dr models.DepositResponse
+	row := r.pool.QueryRow(ctx, `SELECT id, dst_account_id, amount, currency, status, completed_at, idempotency_key FROM ledger_entries WHERE idempotency_key=$1`, p.IdempotencyKey)
+	if err := row.Scan(&dr.DepositID, &dr.DstAccountID, &dr.Amount, &dr.Currency, &dr.Status, &dr.CreatedAt, &dr.IdempotencyKey); err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+
+	// // Get updated balance
+	// _ = r.pool.QueryRow(ctx, `SELECT balance FROM accounts WHERE id=$1`, dr.DstAccountID).Scan(&dr.DstBalanceAfter)
+
+	return &dr, nil
 }
 
 func (r *ledgerRepo) GetTransferByID(ctx context.Context, id uuid.UUID) (*models.TransferResponse, error) {

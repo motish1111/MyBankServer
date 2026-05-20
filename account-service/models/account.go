@@ -27,10 +27,10 @@ type Account struct {
 }
 
 type CreateAccountRequest struct {
-	Name     string `json:"name"     binding:"required,min=1,max=255"`
-	Currency string `json:"currency" binding:"required,len=3"`
-	Floor    *int64 `json:"floor"`
-	Balance  *int64 `json:"balance"`
+	Name           string `json:"name"             binding:"required,min=1,max=255"`
+	Currency       string `json:"currency"         binding:"required,len=3"`
+	Floor          *int64 `json:"floor"`
+	InitialBalance *int64 `json:"initial_balance" binding:"omitempty,gte=0"`
 }
 
 type UpdateAccountRequest struct {

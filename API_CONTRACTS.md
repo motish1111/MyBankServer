@@ -23,8 +23,9 @@ Request body:
 ```json
 {
   "name": "string",
-  "currency": "string",    // 3-letter ISO currency code
-  "floor": 0                // optional minimum balance floor
+  "currency": "string",       // 3-letter ISO currency code
+  "floor": 0,                   // optional minimum balance floor
+  "initial_balance": 0          // optional initial funding; if > 0, a deposit ledger entry is created
 }
 ```
 

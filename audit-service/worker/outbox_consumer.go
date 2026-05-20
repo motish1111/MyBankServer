@@ -141,11 +141,45 @@ func (c *OutboxConsumer) mapPayloadToAuditEntry(eventType string, outboxID uuid.
 				entry.LedgerEntryID = &u
 			}
 		}
+		// Extract account IDs
+		if v, ok := m["src_account_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.SrcAccountID = &u
+			}
+		}
+		if v, ok := m["dst_account_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.DstAccountID = &u
+			}
+		}
+		// Extract amount and currency
+		if v, ok := m["amount"].(float64); ok {
+			amt := int64(v)
+			entry.Amount = &amt
+		}
+		if v, ok := m["currency"].(string); ok {
+			entry.Currency = &v
+		}
+		// Extract idempotency key
+		if v, ok := m["idempotency_key"].(string); ok {
+			entry.IdempotencyKey = &v
+		}
 	case "transfer_failed":
 		entry.Operation = "transfer"
 		entry.Outcome = "failure"
 		if fr, ok := m["failure_reason"].(string); ok {
 			entry.FailureReason = &fr
+		}
+		// Extract account IDs even for failures
+		if v, ok := m["src_account_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.SrcAccountID = &u
+			}
+		}
+		if v, ok := m["dst_account_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.DstAccountID = &u
+			}
 		}
 	case "reversal_completed":
 		entry.Operation = "reversal"
@@ -155,9 +189,55 @@ func (c *OutboxConsumer) mapPayloadToAuditEntry(eventType string, outboxID uuid.
 				entry.LedgerEntryID = &u
 			}
 		}
+		// Extract account IDs for reversals
+		if v, ok := m["src_account_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.SrcAccountID = &u
+			}
+		}
+		if v, ok := m["dst_account_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.DstAccountID = &u
+			}
+		}
+		// Extract amount and currency
+		if v, ok := m["amount"].(float64); ok {
+			amt := int64(v)
+			entry.Amount = &amt
+		}
+		if v, ok := m["currency"].(string); ok {
+			entry.Currency = &v
+		}
+		// Extract idempotency key
+		if v, ok := m["idempotency_key"].(string); ok {
+			entry.IdempotencyKey = &v
+		}
 	case "account_created":
 		entry.Operation = "account_create"
 		entry.Outcome = "success"
+	case "deposit_completed":
+		entry.Operation = "deposit"
+		entry.Outcome = "success"
+		if v, ok := m["entry_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.LedgerEntryID = &u
+			}
+		}
+		if v, ok := m["dst_account_id"].(string); ok {
+			if u, err := uuid.Parse(v); err == nil {
+				entry.DstAccountID = &u
+			}
+		}
+		if v, ok := m["amount"].(float64); ok {
+			amt := int64(v)
+			entry.Amount = &amt
+		}
+		if v, ok := m["currency"].(string); ok {
+			entry.Currency = &v
+		}
+		if v, ok := m["idempotency_key"].(string); ok {
+			entry.IdempotencyKey = &v
+		}
 	case "account_frozen":
 		entry.Operation = "account_freeze"
 		entry.Outcome = "success"

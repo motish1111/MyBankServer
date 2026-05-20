@@ -37,6 +37,10 @@ func (m *mockRepo) ExecuteReversal(ctx context.Context, params repository.Execut
 	}
 	return m.reverseResp, nil
 }
+func (m *mockRepo) ExecuteDeposit(ctx context.Context, params repository.ExecuteDepositParams) (*models.DepositResponse, error) {
+	return nil, nil
+}
+
 func (m *mockRepo) GetTransferByID(ctx context.Context, id uuid.UUID) (*models.TransferResponse, error) {
 	return nil, nil
 }
@@ -51,7 +55,7 @@ func TestExecuteTransfer_Success(t *testing.T) {
 	idA := uuid.New()
 	idB := uuid.New()
 	req := models.TransferRequest{SrcAccountID: idA, DstAccountID: idB, Amount: 100, Currency: "USD"}
-	expected := &models.TransferResponse{TransferID: uuid.New(), SrcAccountID: idA, DstAccountID: idB, Amount: 100, Currency: "USD", Status: "completed", SrcBalanceAfter: 900, DstBalanceAfter: 1100, CreatedAt: time.Now(), IdempotencyKey: "k1"}
+	expected := &models.TransferResponse{TransferID: uuid.New(), SrcAccountID: idA, DstAccountID: idB, Amount: 100, Currency: "USD", Status: "completed", CreatedAt: time.Now(), IdempotencyKey: "k1"}
 	mock.resp = expected
 
 	res, err := svc.CreateTransfer(context.Background(), req, "k1")
@@ -75,7 +79,7 @@ func TestReverseTransfer_Success(t *testing.T) {
 	mock := &mockRepo{}
 	svc := NewLedgerService(mock, nil)
 	original := uuid.New()
-	mock.reverseResp = &models.ReverseResponse{ReversalID: uuid.New(), OriginalTransfer: original, Amount: 100, Currency: "USD", SrcBalanceAfter: 900, DstBalanceAfter: 1100, ReversedAt: time.Now()}
+	mock.reverseResp = &models.ReverseResponse{ReversalID: uuid.New(), OriginalTransfer: original, Amount: 100, Currency: "USD", ReversedAt: time.Now()}
 
 	res, err := svc.ReverseTransfer(context.Background(), original, "duplicate payment", "rev-key")
 	assert.NoError(t, err)
