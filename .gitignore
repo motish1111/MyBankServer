@@ -1,0 +1,28 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Build output directories
+/bin/
+/pkg/
+/vendor/
+
+# Go workspace files
+go.work
+go.work.sum
+
+# Temporary files
+*.log
+*.tmp
+*.swp
+*~
+
+# IDE/editor files
+.idea/
+.vscode/
+.DS_Store

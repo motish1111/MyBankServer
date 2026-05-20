@@ -1,0 +1,159 @@
+services:
+  postgres-ledger:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: ledger_db
+    ports:
+      - "6544:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d ledger_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-audit:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: audit_db
+    ports:
+      - "6545:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d audit_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  flyway-ledger:
+    image: flyway/flyway:10
+    restart: on-failure
+    command:
+      - -url=jdbc:postgresql://postgres-ledger:5432/ledger_db
+      - -user=user
+      - -password=pass
+      - -connectRetries=60
+      - -locations=filesystem:/migrations/ledger_db
+      - migrate
+    volumes:
+      - ./migrations/ledger_db:/migrations/ledger_db
+    depends_on:
+      postgres-ledger:
+        condition: service_healthy
+
+  flyway-audit:
+    image: flyway/flyway:10
+    restart: on-failure
+    command:
+      - -url=jdbc:postgresql://postgres-audit:5432/audit_db
+      - -user=user
+      - -password=pass
+      - -connectRetries=60
+      - -locations=filesystem:/migrations/audit_db
+      - migrate
+    volumes:
+      - ./migrations/audit_db:/migrations/audit_db
+    depends_on:
+      postgres-audit:
+        condition: service_healthy
+
+  account-service-1:
+    build:
+      context: ./account-service
+    ports:
+      - "8081:8081"
+    environment:
+      ACCOUNT_SERVICE_PORT: "8081"
+      LEDGER_DB_DSN: "postgres://user:pass@postgres-ledger:5432/ledger_db?sslmode=disable"
+      LOG_LEVEL: "info"
+      APP_ENV: "development"
+    depends_on:
+      postgres-ledger:
+        condition: service_healthy
+      flyway-ledger:
+        condition: service_started
+
+  account-service-2:
+    build:
+      context: ./account-service
+    environment:
+      ACCOUNT_SERVICE_PORT: "8081"
+      LEDGER_DB_DSN: "postgres://user:pass@postgres-ledger:5432/ledger_db?sslmode=disable"
+      LOG_LEVEL: "info"
+      APP_ENV: "development"
+    depends_on:
+      postgres-ledger:
+        condition: service_healthy
+      flyway-ledger:
+        condition: service_started
+
+  ledger-service-1:
+    build:
+      context: ./ledger-service
+    ports:
+      - "8082:8082"
+    environment:
+      LEDGER_DB_DSN: "postgres://user:pass@postgres-ledger:5432/ledger_db?sslmode=disable"
+      LEDGER_SERVICE_PORT: "8082"
+      LOG_LEVEL: "info"
+      APP_ENV: "development"
+    depends_on:
+      postgres-ledger:
+        condition: service_healthy
+      flyway-ledger:
+        condition: service_started
+
+  ledger-service-2:
+    build:
+      context: ./ledger-service
+    environment:
+      LEDGER_DB_DSN: "postgres://user:pass@postgres-ledger:5432/ledger_db?sslmode=disable"
+      LEDGER_SERVICE_PORT: "8082"
+      LOG_LEVEL: "info"
+      APP_ENV: "development"
+    depends_on:
+      postgres-ledger:
+        condition: service_healthy
+      flyway-ledger:
+        condition: service_started
+
+  audit-service:
+    build:
+      context: ./audit-service
+    ports:
+      - "8083:8083"
+    environment:
+      LEDGER_DB_DSN: "postgres://user:pass@postgres-ledger:5432/ledger_db?sslmode=disable"
+      AUDIT_DB_DSN: "postgres://user:pass@postgres-audit:5432/audit_db?sslmode=disable"
+      AUDIT_SERVICE_PORT: "8083"
+      LOG_LEVEL: "info"
+      APP_ENV: "development"
+    depends_on:
+      postgres-ledger:
+        condition: service_healthy
+      postgres-audit:
+        condition: service_healthy
+      flyway-ledger:
+        condition: service_started
+      flyway-audit:
+        condition: service_started
+
+  nginx-router:
+    image: nginx:stable-alpine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      account-service-1:
+        condition: service_started
+      account-service-2:
+        condition: service_started
+      ledger-service-1:
+        condition: service_started
+      ledger-service-2:
+        condition: service_started
+      audit-service:
+        condition: service_started
